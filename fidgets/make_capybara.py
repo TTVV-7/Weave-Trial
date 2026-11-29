@@ -39,6 +39,9 @@ import trimesh
 import manifold3d as mf
 import make_fidgets as mk
 
+sys.path.insert(0, str(mk.HERE.parent / "reviewstand"))
+from make_review_stand import text  # noqa: E402  (Inter Bold, outlines to a CrossSection)
+
 OUT = mk.OUT
 NAME = "pocket-capybara"
 
@@ -168,6 +171,12 @@ SHAFT_FOOT = 3.4      # foot radius on the bed
 SHAFT_GAP = 0.5       # round the shaft, and square to the two cones
 ORANGE_BROWN = 0.4    # the shaft's colour runs this far up into the cone under the ball
 
+# --- maker's mark under the belly -----------------------------------------------
+MARK = "printyours.ca"   # cut into the underside, reading nose to rump with the capybara on its back
+MARK_H = 2.75         # cap height of the font; the lowercase letters stand about 2.1 tall
+MARK_DEPTH = 0.4      # two layers deep: the layer over it bridges the strokes
+MARK_X = (16.8, 50.0) # it runs along the left half of the belly, from the shoulders back
+MARK_Y = 6.15         # its baseline (the letters' tops point at the middle of the belly)
 KEYRING_D = 3.0       # hole of the keyring eye on the rump; 0 for none
 KEYRING_X = 56.6
 KEYRING_Z = 13.3      # hole centre: the eye is sunk into the rump, so that only a low round hump stands above the back
@@ -694,6 +703,18 @@ def nod_joint(moving):
     return joint("head nod", "y", [NECK_X, 0, NECK_Z], moving, NOD, 180, 1, stop=NOD_MAX)
 
 
+def belly_mark(front=None):
+    """MARK as a solid to cut from the underside: mirrored, so it reads the right way
+    round looking up at the belly with the nose to the left. Given the front body
+    segment, it is kept MIN_FEATURE clear of the neck slot in that segment's floor
+    (only the top of the t comes near it)."""
+    cs = text(MARK, MARK_H, MARK_X[1] - MARK_X[0]).scale((1, -1)).translate(((MARK_X[0] + MARK_X[1]) / 2, MARK_Y))
+    if front is not None:
+        slot = mf.CrossSection.square([NECK_X + TAB_RU + 5 - MARK_X[0], 8]).translate([MARK_X[0], -4]) - front.slice(0.05)
+        cs = cs - slot.offset(MIN_FEATURE + 0.05, mf.JoinType.Round)
+    return mf.Manifold.extrude(cs, MARK_DEPTH + 1.0).translate([0, 0, -1.0])
+
+
 def make_capybara(loop=True):
     """parts: name -> Manifold.  joints: in the order to pose them (leaves first)."""
     head, orange, info = make_head()
@@ -703,7 +724,8 @@ def make_capybara(loop=True):
     if loop and KEYRING_D:
         segs[-1] = keyring(segs[-1])
     parts = {"head": head, "orange": orange}
-    parts.update({f"body {i + 1}": s for i, s in enumerate(segs)})
+    mark = belly_mark(segs[0]) if MARK else None
+    parts.update({f"body {i + 1}": s - mark if mark else s for i, s in enumerate(segs)})
     joints, info["legs"] = [], {}
     for kind, beside in (("front", "body joint 1"), ("hind", f"body joint {len(AXES)}")):
         for s, side in ((1, "left"), (-1, "right")):
@@ -835,6 +857,9 @@ def thin_features(parts, info):
     probes of the solids, not worked out from the dimensions."""
     walls, pins = {}, {}
     axes = info["axes"]
+    # walls that reach the bed are measured above the belly mark: its grooves are two layers
+    # deep and only cross the gaps between bodies there, they hold nothing up
+    floor = MARK_DEPTH + 0.05 if MARK and info["full"] else BED
     for name, (kind, s) in info["legs"].items():
         g = LEGS[kind]
         if s > 0 and f"{kind} leg pin" not in pins:
@@ -848,7 +873,7 @@ def thin_features(parts, info):
     for i, at in enumerate(axes):
         front, rear = parts[f"body {i + 1}"], parts[f"body {i + 2}"]
         k = f" {i + 1}" if len(axes) > 1 else ""
-        clip = (at - 2, at + R_BALL + 3, -12, 12, BED, Z_RIM - BLEND * np.sqrt(2) - 0.05)
+        clip = (at - 2, at + R_BALL + 3, -12, 12, floor, Z_RIM - BLEND * np.sqrt(2) - 0.05)
         walls[f"ball{k} round the hook's pocket (rim, sides)"] = cavity_wall(front, clip, (at + (R_CORE + R_RIM) / 2, 0, 1.0))
         walls[f"socket lip{k} over the ball"] = lip_thickness(rear, at)
         walls[f"socket lip{k} horn at the flank, any layer"] = horn_width(rear, at)
@@ -867,11 +892,11 @@ def thin_features(parts, info):
         w, rc = TAB_W / 2, TAB_RU + TAB_GAP
         clip = (NECK_X - 5, NECK_X + 5, -w, w, BED, NECK_Z + 8)                 # between the tab's true faces, from the bed
         walls["neck tab round its sockets"] = min(cavity_wall(head, clip, (NECK_X, s * (w - 0.3), NECK_Z)) for s in (-1, 1))
-        clip = (NECK_X - 6.5, NECK_X + rc + 4, -12, 12, BED, 30)
+        clip = (NECK_X - 6.5, NECK_X + rc + 4, -12, 12, floor, 30)
         slot = (NECK_X, 0, NECK_Z + rc + 0.5)
         walls["roof over the neck slot"] = cavity_wall(b1 + box(clip[0], clip[1], -12, 12, -1, NECK_Z + 3), clip, slot)
         walls["walls of the neck slot"] = cavity_wall(b1 + box(clip[0], clip[1], -12, 12, NECK_Z + 3, 30) - doorway(), clip, slot,
-                                                      (clip[0] + 0.05, 11.95, 0.1))
+                                                      (clip[0] + 0.05, 11.95, floor + 0.1))
         pins["head nod pins"] = extent(piece_at(section_y(b1, w + TAB_GAP - NOD_DEPTH + 0.01), NECK_X, -NECK_Z))
     if info["full"]:
         seat = info["seat"]
@@ -1147,14 +1172,17 @@ def check(parts, joints, info):
     out.append("   every part is held in whichever way it is pulled")
 
     # 5. overhangs past 45 degrees, off the bed
-    area = 0.0
+    area = bridged = 0.0
     for p in parts.values():
         m = mk.to_mesh(p)
         down = (m.face_normals[:, 2] < -np.sin(np.radians(45)) - 1e-3) & (m.triangles_center[:, 2] > 0.01)
-        area += m.area_faces[down].sum()
+        roof = down & (m.triangles_center[:, 2] < MARK_DEPTH + 1e-3)      # the bridge over the mark's strokes
+        area += m.area_faces[down & ~roof].sum()
+        bridged += m.area_faces[roof].sum()
     if area > OVERHANG_OK:
         raise SystemExit(f"{area:.1f} mm2 overhangs past 45 degrees")
-    out.append(f"   overhang past 45 deg {area:.2f} mm2; nothing below the bed")
+    out.append(f"   overhang past 45 deg {area:.2f} mm2; nothing below the bed"
+               + (f"; the mark under the belly is bridged over {bridged:.0f} mm2 at {MARK_DEPTH:g} mm" if bridged else ""))
 
     # 6. thin features, measured on the solids
     walls, pins = thin_features(parts, info)
