@@ -6,9 +6,9 @@ magnets. Each pocket is closed by a thin glue-in lid that sits flush with the
 back, so the magnets are hidden.
 
 The half is also written as a painted 3MF for a 4-toolhead printer: every
-triangle takes the colour of the hi3D texture nearest it, snapped to the nearest
-of FILAMENTS. Every tree uses the same four in the same slots, so the printer is
-loaded once for the whole set and different trees can share a plate.
+triangle takes the colour of the hi3D texture nearest it, read as one of FILAMENTS
+and then mapped onto its batch's 2 greens + 2 browns (BATCHES). The two batches
+differ only in T2, so switching between them is a single spool swap.
 
 Run: python3 make_magnets.py   (needs trimesh, manifold3d, shapely, fast-simplification)
 All dimensions are in millimetres; tweak the constants below and re-run.
@@ -46,12 +46,35 @@ SMOOTHING = 3          # passes of majority vote, so lone triangles don't cost a
 NEIGHBOURS = 32        # texture samples averaged for each triangle
 SHADOW_L = 22          # samples darker than this (CIELAB lightness) are baked-in shadow
 
-# The four filaments, T1-T4, for every tree.
+# Filaments on hand. The hexes are stand-ins for drawing the preview; the spools
+# you load decide what actually prints.
+SPOOLS = {
+    "medium green": [0x45, 0x6E, 0x3C],
+    "dark green":   [0x26, 0x40, 0x28],
+    "light green":  [0x7E, 0xA3, 0x4F],
+    "dark brown":   [0x4A, 0x2C, 0x1A],
+    "medium brown": [0x86, 0x55, 0x2E],
+}
+
+# Two batches, 2 greens + 2 browns each. Only T2 changes between them, so moving
+# from one batch to the other is a single spool swap.
+BATCHES = {
+    "A": ["medium green", "dark green", "dark brown", "medium brown"],    # T1-T4
+    "B": ["medium green", "light green", "dark brown", "medium brown"],
+}
+TREE_BATCH = {
+    "douglas-fir": "A", "sitka-spruce": "A", "western-hemlock": "A",
+    "western-red-cedar": "B", "pacific-madrone": "B", "bigleaf-maple": "B",
+}
+DARK_BROWN, MID_BROWN = 2, 3
+LIGHT_SPLIT = 55       # percentile of texture lightness above which a surface takes the lighter shade
+
+# The colours the hi3D textures are read into before they're mapped onto a batch.
 FILAMENTS = np.array([
-    [0x29, 0x43, 0x29],   # T1 dark forest green: needles, leaves
-    [0x48, 0x68, 0x43],   # T2 moss green: lighter needles, moss
-    [0x5D, 0x34, 0x1E],   # T3 dark brown: trunks, bark, bases
-    [0xBA, 0x74, 0x26],   # T4 golden amber: maple leaves, madrone bark and berries
+    [0x29, 0x43, 0x29],   # dark forest green: needles, leaves
+    [0x48, 0x68, 0x43],   # moss green: lighter needles, moss
+    [0x5D, 0x34, 0x1E],   # brown: trunks, bark, bases
+    [0xBA, 0x74, 0x26],   # golden amber: maple leaves, madrone bark and berries
 ])
 FOREST, MOSS, BROWN, AMBER = range(4)
 
@@ -292,6 +315,49 @@ def paint_sitka_spruce(part):
 PAINT_BY_SHAPE = {"sitka-spruce": paint_sitka_spruce}
 
 
+def smooth(mesh, label, passes=SMOOTHING):
+    """Majority vote with the neighbouring triangles, so lone specks don't cost a tool change."""
+    pairs = mesh.face_adjacency
+    for _ in range(passes):
+        votes = np.zeros((len(label), TOOLHEADS))
+        votes[np.arange(len(label)), label] += 1.5
+        for a, b in (pairs.T, pairs[:, ::-1].T):
+            np.add.at(votes, (a, label[b]), 1)
+        label = votes.argmax(1)
+    return label
+
+
+def to_batch(name, part, cls):
+    """Map the texture's colours (FOREST, MOSS, BROWN, AMBER) onto the tree's batch:
+    T1/T2 the two greens, T3 dark brown, T4 medium brown. Brown surfaces split into the
+    two browns by how light the texture is there; the maple's amber leaves turn green."""
+    mesh = part["mesh"]
+    known = np.isfinite(part["rgb"][:, 0])
+    light = np.full(len(cls), -np.inf)                  # shadowed triangles count as dark
+    light[known] = to_lab(part["rgb"][known])[:, 0]
+    batch = BATCHES[TREE_BATCH[name]]
+    dark, pale = sorted((0, 1), key=lambda t: np.mean(SPOOLS[batch[t]]))   # darker green first
+
+    def lighter(where):
+        lit = where & known
+        return where & (light > np.percentile(light[lit], LIGHT_SPLIT)) if lit.any() else where & False
+
+    label = np.where(cls == MOSS, pale, dark)
+    brown = cls == BROWN
+    label[brown] = DARK_BROWN
+    if name == "sitka-spruce":                         # painted by shape: stone base vs trunk
+        label[brown & (mesh.triangles_center[:, 1] < 6.0)] = MID_BROWN
+    else:
+        label[lighter(brown)] = MID_BROWN
+    amber = cls == AMBER
+    if name == "bigleaf-maple":                        # summer leaves, two greens by light
+        label[amber] = dark
+        label[lighter(amber)] = pale
+    else:                                              # madrone bark and berries
+        label[amber] = MID_BROWN
+    return smooth(mesh, label)
+
+
 # OrcaSlicer / Bambu Studio / Snapmaker Orca per-triangle filament codes.
 PAINT_CODE = ["4", "8", "0C", "1C"]
 
@@ -333,7 +399,8 @@ def write_3mf(path, mesh, label, colours):
 if __name__ == "__main__":
     for t in TREES:
         p = make(t)
-        label = PAINT_BY_SHAPE.get(t, paint)(p)
-        write_3mf(OUT / f"{t}-half.3mf", p["mesh"], label, FILAMENTS)
+        label = to_batch(t, p, PAINT_BY_SHAPE.get(t, paint)(p))
+        spools = BATCHES[TREE_BATCH[t]]
+        write_3mf(OUT / f"{t}-half.3mf", p["mesh"], label, [SPOOLS[k] for k in spools])
         share = np.bincount(label, weights=p["mesh"].area_faces, minlength=TOOLHEADS)
-        print(p["row"], "T1-T4 share", (share / share.sum()).round(2).tolist(), flush=True)
+        print(p["row"], "batch", TREE_BATCH[t], "T1-T4 share", (share / share.sum()).round(2).tolist(), flush=True)

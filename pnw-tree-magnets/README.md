@@ -29,23 +29,29 @@ has shadows baked into its crevices; those triangles take the colour of the surf
 them instead of turning black. Lone specks are smoothed away, so the printer isn't swapping
 toolheads for single triangles.
 
-## Filaments: the same four for every tree
+## Filaments: two batches, 2 greens + 2 browns each
 
-All six trees print from one set of four filaments, always in the same slots, so the
-printer is loaded once for the whole set and different trees can share a plate. Matte PLA
-suits the clay look of the models. A set of six uses about 40–50 g of filament.
+Every tree prints in two greens and two browns. The trees are split into two batches by
+how dark their foliage is. Only **T2** changes between batches, so going from one to the
+other is a single spool swap. Matte PLA suits the clay look of the models.
 
-| Slot | Filament | Hex | Paints |
-|---|---|---|---|
-| T1 | Dark forest green | `#294329` | needles and leaves |
-| T2 | Moss green | `#486843` | lighter needles, moss on the bases |
-| T3 | Dark brown | `#5D341E` | trunks, bark, bases, madrone berries |
-| T4 | Golden amber | `#BA7426` | maple leaves, madrone bark |
+| Slot | Batch A: fir, spruce, hemlock | Batch B: cedar, madrone, maple |
+|---|---|---|
+| T1 | medium green: lighter needles, moss | medium green: shaded foliage |
+| T2 | **dark green**: main needles | **light green**: lit leaves and needles |
+| T3 | dark brown: bark crevices, shaded trunk, berries | same |
+| T4 | medium brown: lighter bark, bases, madrone bark | same |
 
-Only the madrone and maple use T4. The spruce is painted by shape rather than from its
-texture (`PAINT_BY_SHAPE`), because its texture is one blue-teal throughout, bark and
-needles alike. It gets a brown trunk and stone base, moss on the base and root flare, and
-needles in the two greens. To change the colours, edit `FILAMENTS` in `make_magnets.py`.
+The browns split each trunk by how light the texture is there, so the lit bark comes out
+medium brown and the crevices dark. The bigleaf maple is printed with summer-green leaves
+instead of autumn amber. The madrone's orange bark becomes medium brown and its berries
+dark brown. The spruce is painted by shape (`PAINT_BY_SHAPE`) because its texture is one
+blue-teal throughout. It gets a dark brown trunk, a medium brown stone base, moss on the base
+and root flare, and needles in the two greens.
+
+The hex values in the 3MFs only draw the preview; the spools you load decide what prints.
+You also have beige and a third brown; to use one, change `SPOOLS` / `BATCHES` in
+`make_magnets.py` (e.g. beige for T4 lightens the bark and bases) and re-run.
 
 ## Printing in batches
 
@@ -63,9 +69,7 @@ waste than one tree. Copies per 256 × 256 mm P1S plate, 5 mm apart:
 | Pacific madrone | 9 |
 | Bigleaf maple | 9 |
 
-Load T1–T4 as listed (the hex values are in the file, but your loaded filaments decide what
-prints). The texture is darker than hi3D's lit renders, so filaments a shade brighter than
-the hex values will look closer to the pictures; a bright yellow-orange works well for T4.
+Batch A and batch B trees can't share a plate (T2 differs); trees within a batch can.
 
 ## How it goes together
 
