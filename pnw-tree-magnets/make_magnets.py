@@ -41,6 +41,9 @@ CUT_BACK = [0.0, 1.0, 2.0, 3.0, 4.0]  # how far behind the middle the cut may mo
 MIN_SPACING = 10.0     # centre to centre, so the magnets spread the load
 FACES = 400_000        # decimate the 2M-face scans to this
 RES = 64               # pocket circle smoothness
+MIN_NECK = 1.4        # anything joined to the tree through less than this is weak
+TWIG_R = 0.9          # radius of the twigs that tie weak or loose pieces back to the tree
+VOXEL = 0.2           # grid used to measure thickness
 TOOLHEADS = 4          # filaments per print (Snapmaker U1)
 SMOOTHING = 3          # passes of majority vote, so lone triangles don't cost a tool change
 NEIGHBOURS = 32        # texture samples averaged for each triangle
@@ -183,6 +186,72 @@ def place_pockets(solid, magnet):
     return chosen
 
 
+def voxels(solid):
+    """Solid as a boolean grid [z, y, x] of VOXEL cubes, and the grid's origin."""
+    b = np.array(solid.bounding_box())
+    lo, hi = b[:3], b[3:]
+    axes = [np.arange(lo[i] + VOXEL / 2, hi[i], VOXEL) for i in range(3)]
+    X, Y = np.meshgrid(axes[0], axes[1])
+    grid = np.zeros((len(axes[2]), *X.shape), bool)
+    for k, z in enumerate(axes[2]):
+        grid[k] = contains_xy(section(solid, z), X, Y)
+    return grid, lo + VOXEL / 2
+
+
+def weak_pieces(solid):
+    """Pieces that are loose, or joined to the tree only through a neck thinner than
+    MIN_NECK. The grid is eroded by half of MIN_NECK: whatever survives but is cut off
+    from the biggest surviving body is such a piece. Returns, for each, the pair of
+    points (inside the piece, inside the tree) to join with a twig."""
+    from scipy import ndimage
+    from scipy.spatial import cKDTree
+    grid, origin = voxels(solid)
+    core = ndimage.distance_transform_edt(grid) * VOXEL > MIN_NECK / 2
+    labels, n = ndimage.label(core)
+    if n < 2:
+        return []
+    sizes = np.bincount(labels.ravel())[1:]
+    main = np.argmax(sizes) + 1
+    to_mm = lambda idx: origin + idx[:, ::-1] * VOXEL          # (z, y, x) -> (x, y, z)
+    tree = cKDTree(to_mm(np.argwhere(labels == main)))
+    joins = []
+    for k in range(1, n + 1):
+        if k == main:
+            continue
+        pts = to_mm(np.argwhere(labels == k))
+        d, near = tree.query(pts)
+        i = np.argmin(d)
+        joins.append((pts[i], tree.data[near[i]]))
+    return joins
+
+
+def twig(a, b, r=TWIG_R):
+    """Round-ended rod from a to b."""
+    d = np.asarray(b, float) - a
+    length = max(np.linalg.norm(d), 1e-3)
+    rot = trimesh.geometry.align_vectors([0, 0, 1], d / length)
+    rot[:3, 3] = a
+    rod = manifold3d.Manifold.cylinder(length, r, r, RES).transform(rot[:3])
+    ends = [manifold3d.Manifold.sphere(r, RES).translate(list(p)) for p in (a, b)]
+    return rod + ends[0] + ends[1]
+
+
+def tie_down(solid):
+    """Join every weak or loose piece to the tree with a twig, until nothing is left
+    hanging by a thin neck; then drop specks too thin to have joined anything."""
+    twigs = []
+    for _ in range(10):
+        solid = solid.trim_by_plane([0, 0, 1], 0.0)           # keep the back flat
+        solid = max(solid.decompose(), key=lambda p: p.volume())
+        joins = weak_pieces(solid)
+        if not joins:
+            return solid, twigs
+        for a, b in joins:
+            solid = solid + twig(a, b)
+        twigs += joins
+    raise SystemExit(f"still {len(joins)} weak pieces after tying down")
+
+
 def cylinders(points, r, h, z=0.0):
     return sum((manifold3d.Manifold.cylinder(h, r, r, RES).translate([x, y, z])
                 for x, y in points), manifold3d.Manifold())
@@ -218,10 +287,14 @@ def make(name):
     if best is None:
         raise SystemExit(f"{name}: no room on the back for any of the magnets")
     magnet, back, tree, lay, pockets = best
+    tree, twigs = tie_down(tree)
     r, depth = pocket_size(magnet)
     tree -= cylinders(pockets, r, depth + 1, -1)
+    tree = max(tree.decompose(), key=lambda p: p.volume())   # slivers the pockets cut off
 
     out = trimesh.Trimesh(**_arrays(tree))
+    out.update_faces(out.nondegenerate_faces())
+    out = max(out.split(only_watertight=False), key=lambda p: len(p.faces))   # rounding slivers
     out.export(OUT / f"{name}-half.stl")
     trimesh.Trimesh(**_arrays(lids(len(pockets), r))).export(OUT / f"{name}-lids.stl")
 
@@ -238,7 +311,7 @@ def make(name):
     w, h, d = out.extents
     row = (f"| `stl/{name}-half.stl` + `-lids.stl` | {w:.0f} × {h:.0f} | {d:.0f} mm "
            f"| {len(pockets)} × {magnet[0]:g}×{magnet[1]:g} mm | {back:g} mm "
-           f"| {tree.volume() / 1000:.1f} cm³ |")
+           f"| {tree.volume() / 1000:.1f} cm³ | {len(twigs)} |")
     return dict(name=name, mesh=out, rgb=rgb, row=row)
 
 

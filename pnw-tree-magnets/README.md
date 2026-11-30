@@ -9,14 +9,14 @@ plain single-colour STL.
 
 ![front in filament colours, and back of each half-tree](magnet-preview.png)
 
-| Files | W × H (mm) | Sticks out | Magnets | Cut moved back | Plastic (solid) |
-|---|---|---|---|---|---|
-| `stl/douglas-fir-half.stl` + `-lids.stl` | 39 × 75 | 21 mm | 3 × 6×3 mm | 0 mm | 13.7 cm³ |
-| `stl/western-red-cedar-half.stl` + `-lids.stl` | 60 × 75 | 24 mm | 3 × 6×3 mm | 0 mm | 10.3 cm³ |
-| `stl/sitka-spruce-half.stl` + `-lids.stl` | 27 × 75 | 14 mm | 3 × 5×2 mm | 1 mm | 4.7 cm³ |
-| `stl/western-hemlock-half.stl` + `-lids.stl` | 46 × 75 | 20 mm | 1 × 6×3 mm | 2 mm | 7.6 cm³ |
-| `stl/pacific-madrone-half.stl` + `-lids.stl` | 65 × 75 | 23 mm | 2 × 6×3 mm | 2 mm | 10.1 cm³ |
-| `stl/bigleaf-maple-half.stl` + `-lids.stl` | 69 × 73 | 23 mm | 3 × 6×3 mm | 0 mm | 21.1 cm³ |
+| Files | W × H (mm) | Sticks out | Magnets | Cut moved back | Plastic (solid) | Twigs added |
+|---|---|---|---|---|---|---|
+| `stl/douglas-fir-half.stl` + `-lids.stl` | 39 × 75 | 21 mm | 3 × 6×3 mm | 0 mm | 13.7 cm³ | 1 |
+| `stl/western-red-cedar-half.stl` + `-lids.stl` | 60 × 75 | 24 mm | 3 × 6×3 mm | 0 mm | 11.0 cm³ | 1132 |
+| `stl/sitka-spruce-half.stl` + `-lids.stl` | 27 × 75 | 14 mm | 3 × 5×2 mm | 1 mm | 4.7 cm³ | 129 |
+| `stl/western-hemlock-half.stl` + `-lids.stl` | 46 × 75 | 20 mm | 1 × 6×3 mm | 2 mm | 7.6 cm³ | 10 |
+| `stl/pacific-madrone-half.stl` + `-lids.stl` | 65 × 75 | 23 mm | 2 × 6×3 mm | 2 mm | 10.5 cm³ | 85 |
+| `stl/bigleaf-maple-half.stl` + `-lids.stl` | 69 × 73 | 23 mm | 3 × 6×3 mm | 0 mm | 21.2 cm³ | 142 |
 
 **Magnets to buy:** 14 × 6×3 mm and 3 × 5×2 mm neodymium discs (the spruce is too slim
 for 6 mm). The hemlock only has solid plastic for one; it's light enough that one holds it.
@@ -70,6 +70,22 @@ waste than one tree. Copies per 256 × 256 mm P1S plate, 5 mm apart:
 | Bigleaf maple | 9 |
 
 Batch A and batch B trees can't share a plate (T2 differs); trees within a batch can.
+
+## No loose or fragile bits
+
+The hi3D models have pieces that don't quite touch the tree: berries floating beside the
+madrone's branches, and leaves and frond tips hanging on threads. Printed as they were,
+those fall off. `tie_down()` in `make_magnets.py` finds every piece that is either loose or
+joined to the tree through anything thinner than `MIN_NECK` (1.4 mm). It works on a 0.2 mm
+grid: it shaves 0.7 mm off every surface, and whatever is cut off from the main tree is such a
+piece. Each one is joined to the nearest solid part of the tree with a 1.8 mm round twig, and
+the check repeats until nothing is left. Specks too small to save are dropped. On the madrone
+the twigs become stalks that hang the berries in clusters. On the cedar they thicken the fine
+frond tips (most of its 1,100+ twigs are under 1 mm long). The twigs take the colour of the
+surface around them.
+
+After this each half is one solid piece. The only surfaces thinner than 1.4 mm are the 1.2 mm
+roofs over the magnet pockets, which are broad plates with the magnet glued underneath.
 
 ## How it goes together
 
