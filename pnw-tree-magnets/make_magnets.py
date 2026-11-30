@@ -424,15 +424,14 @@ def to_batch(name, part, cls):
     else:
         label[lighter(brown)] = MID_BROWN
     amber = cls == AMBER
-    if name == "bigleaf-maple":                        # summer leaves, two greens by light
+    if name == "bigleaf-maple":                        # summer leaves
         # The leaves behind the front ones are amber in shadow, which reads as brown;
         # the bark is a much duller brown (chroma ~20 against ~35), so tell them apart by that.
         lab = np.full((len(cls), 3), np.nan)
         lab[known] = to_lab(part["rgb"][known])
         back_leaf = brown & (np.hypot(lab[:, 1], lab[:, 2]) > LEAF_CHROMA)
-        label[amber] = dark
-        label[lighter(amber)] = pale
-        label[back_leaf] = dark
+        label[amber] = pale                            # each leaf one solid colour: front
+        label[back_leaf] = dark                        # leaves light, the layer behind dark
     else:                                              # madrone bark and berries
         label[amber] = MID_BROWN
     return smooth(mesh, label)

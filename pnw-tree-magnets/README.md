@@ -44,8 +44,9 @@ other is a single spool swap. Matte PLA suits the clay look of the models.
 
 The browns split each trunk by how light the texture is there, so the lit bark comes out
 medium brown and the crevices dark. The bigleaf maple is printed with summer-green leaves
-instead of autumn amber, including the shaded leaves behind the front ones; the texture has
-those a dull orange-brown, told apart from the bark by being more colourful (`LEAF_CHROMA`). The madrone's orange bark becomes medium brown and its berries
+instead of autumn amber. Each front leaf is one solid light green, and the layer of leaves
+behind them is dark green. The texture has those back leaves a dull orange-brown; they are
+told apart from the bark by being more colourful (`LEAF_CHROMA`). The madrone's orange bark becomes medium brown and its berries
 dark brown. The spruce is painted by shape (`PAINT_BY_SHAPE`) because its texture is one
 blue-teal throughout. It gets a dark brown trunk, a medium brown stone base, moss on the base
 and root flare, and needles in the two greens.
