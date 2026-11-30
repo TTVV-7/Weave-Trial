@@ -70,6 +70,7 @@ TREE_BATCH = {
     "western-red-cedar": "B", "pacific-madrone": "B", "bigleaf-maple": "B",
 }
 DARK_BROWN, MID_BROWN = 2, 3
+LEAF_CHROMA = 26      # maple: brown-looking texture more colourful than this is shaded leaf
 LIGHT_SPLIT = 55       # percentile of texture lightness above which a surface takes the lighter shade
 
 # The colours the hi3D textures are read into before they're mapped onto a batch.
@@ -424,8 +425,14 @@ def to_batch(name, part, cls):
         label[lighter(brown)] = MID_BROWN
     amber = cls == AMBER
     if name == "bigleaf-maple":                        # summer leaves, two greens by light
+        # The leaves behind the front ones are amber in shadow, which reads as brown;
+        # the bark is a much duller brown (chroma ~20 against ~35), so tell them apart by that.
+        lab = np.full((len(cls), 3), np.nan)
+        lab[known] = to_lab(part["rgb"][known])
+        back_leaf = brown & (np.hypot(lab[:, 1], lab[:, 2]) > LEAF_CHROMA)
         label[amber] = dark
         label[lighter(amber)] = pale
+        label[back_leaf] = dark
     else:                                              # madrone bark and berries
         label[amber] = MID_BROWN
     return smooth(mesh, label)
