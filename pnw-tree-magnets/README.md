@@ -9,14 +9,14 @@ plain single-colour STL.
 
 ![front in filament colours, and back of each half-tree](magnet-preview.png)
 
-| Files | W × H (mm) | Sticks out | Magnets | Cut moved back | Plastic (solid) | Twigs added |
-|---|---|---|---|---|---|---|
-| `stl/douglas-fir-half.stl` + `-lids.stl` | 39 × 75 | 21 mm | 3 × 6×3 mm | 0 mm | 13.7 cm³ | 1 |
-| `stl/western-red-cedar-half.stl` + `-lids.stl` | 60 × 75 | 24 mm | 3 × 6×3 mm | 0 mm | 11.0 cm³ | 1132 |
-| `stl/sitka-spruce-half.stl` + `-lids.stl` | 27 × 75 | 14 mm | 3 × 5×2 mm | 1 mm | 4.7 cm³ | 129 |
-| `stl/western-hemlock-half.stl` + `-lids.stl` | 46 × 75 | 20 mm | 1 × 6×3 mm | 2 mm | 7.6 cm³ | 10 |
-| `stl/pacific-madrone-half.stl` + `-lids.stl` | 65 × 75 | 23 mm | 2 × 6×3 mm | 2 mm | 10.5 cm³ | 85 |
-| `stl/bigleaf-maple-half.stl` + `-lids.stl` | 69 × 73 | 23 mm | 3 × 6×3 mm | 0 mm | 21.2 cm³ | 142 |
+| Files | W × H (mm) | Sticks out | Magnets | Cut moved back | Plastic (solid) | Twigs added | Fill under overhangs |
+|---|---|---|---|---|---|---|---|
+| `stl/douglas-fir-half.stl` + `-lids.stl` | 39 × 75 | 21 mm | 3 × 6×3 mm | 0 mm | 13.7 cm³ | 1 | 0.0 cm³ |
+| `stl/western-red-cedar-half.stl` + `-lids.stl` | 60 × 75 | 24 mm | 3 × 6×3 mm | 0 mm | 11.3 cm³ | 1132 | 0.3 cm³ |
+| `stl/sitka-spruce-half.stl` + `-lids.stl` | 27 × 75 | 14 mm | 3 × 5×2 mm | 1 mm | 4.7 cm³ | 129 | 0.1 cm³ |
+| `stl/western-hemlock-half.stl` + `-lids.stl` | 46 × 75 | 20 mm | 1 × 6×3 mm | 2 mm | 8.1 cm³ | 10 | 0.5 cm³ |
+| `stl/pacific-madrone-half.stl` + `-lids.stl` | 65 × 75 | 23 mm | 2 × 6×3 mm | 2 mm | 11.0 cm³ | 85 | 0.5 cm³ |
+| `stl/bigleaf-maple-half.stl` + `-lids.stl` | 69 × 73 | 23 mm | 3 × 6×3 mm | 0 mm | 22.1 cm³ | 142 | 0.9 cm³ |
 
 **Magnets to buy:** 14 × 6×3 mm and 3 × 5×2 mm neodymium discs (the spruce is too slim
 for 6 mm). The hemlock only has solid plastic for one; it's light enough that one holds it.
@@ -89,6 +89,19 @@ surface around them.
 After this each half is one solid piece. The only surfaces thinner than 1.4 mm are the 1.2 mm
 roofs over the magnet pockets, which are broad plates with the magnet glued underneath.
 
+## Printing without supports
+
+Each half prints lying on its flat back, and the hi3D trees have plenty that hangs out
+over the bed: undersides of leaves, branches and berries. `support_fill()` fills in under
+all of it with slopes of 45° or gentler, down to the back. Every overhang then rests on
+plastic printed beneath it, so the halves print **with supports turned off**. The fill is
+always underneath part of the tree, so the front looks exactly the same; you'd only see it
+looking at the magnet edge-on from beside the fridge. It costs 0–0.9 cm³ of plastic per tree.
+It also makes each tree sturdier.
+
+What's left facing downwards is surface ripple, nothing bigger than 1.6 mm², which prints fine
+in mid-air. The flat roofs over the magnet pockets bridge a 5–6 mm gap, which any printer does.
+
 ## How it goes together
 
 - **`-half.stl`** is the front half of the tree. Its flat back has a pocket for each magnet:
@@ -109,11 +122,11 @@ was moved 1–2 mm towards the back to leave enough plastic in front of the magn
 
 ## Printing
 
-- Half: flat back down on the bed. Most of the relief faces up, so it needs few supports;
-  0.12 mm layers for the needle detail, 15% infill is plenty.
+- Half: flat back down on the bed, **supports off**. 0.12 mm layers for the needle detail,
+  15% infill is plenty.
 - Lids: flat, no supports.
 
 To change the size, the magnets or the filaments (`FILAMENTS`), edit the
 constants at the top of `make_magnets.py` and run `python3 make_magnets.py`, then
 `python3 preview.py` for the preview sheet, which is drawn from the 3MFs themselves (needs
-`pip install trimesh manifold3d shapely fast-simplification scipy matplotlib`).
+`pip install trimesh manifold3d shapely fast-simplification scipy scikit-image matplotlib`).

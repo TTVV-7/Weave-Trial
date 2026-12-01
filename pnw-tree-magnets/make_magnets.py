@@ -10,7 +10,7 @@ triangle takes the colour of the hi3D texture nearest it, read as one of FILAMEN
 and then mapped onto its batch's 2 greens + 2 browns (BATCHES). The two batches
 differ only in T2, so switching between them is a single spool swap.
 
-Run: python3 make_magnets.py   (needs trimesh, manifold3d, shapely, fast-simplification)
+Run: python3 make_magnets.py   (needs trimesh, manifold3d, shapely, fast-simplification, scipy, scikit-image)
 All dimensions are in millimetres; tweak the constants below and re-run.
 """
 import pathlib
@@ -253,6 +253,32 @@ def tie_down(solid):
     raise SystemExit(f"still {len(joins)} weak pieces after tying down")
 
 
+def support_fill(solid):
+    """Fill under every overhang with a slope no steeper than 45 degrees, down to the back.
+    The half prints flat on its back, so this is everything a slicer would otherwise hold
+    up with supports. It sits under parts of the tree, so it can't be seen from the front.
+    Working top down on the voxel grid, each layer must cover the layer above shrunk by
+    one voxel (0.2 mm per 0.2 mm layer: 45 degrees along x and y, gentler on diagonals)."""
+    from scipy import ndimage
+    from skimage.measure import marching_cubes
+    grid, origin = voxels(solid)
+    need = grid.copy()
+    cross = ndimage.generate_binary_structure(2, 1)
+    for k in range(len(need) - 2, -1, -1):
+        need[k] |= ndimage.binary_erosion(need[k + 1], cross)
+    added = need & ~grid
+    if added.sum() * VOXEL ** 3 < 1.0:
+        return solid, 0.0
+    region = ndimage.binary_dilation(added, iterations=2) & need   # overlap so it fuses
+    v, f, _, _ = marching_cubes(np.pad(region, 1).astype(np.float32), 0.5, spacing=(VOXEL,) * 3)
+    v = v[:, ::-1] + origin - VOXEL                              # (z, y, x) -> (x, y, z), undo pad
+    fill = trimesh.Trimesh(v, f, process=True)
+    if fill.volume < 0:
+        fill.invert()
+    solid = (solid + to_manifold(fill)).trim_by_plane([0, 0, 1], 0.0)
+    return max(solid.decompose(), key=lambda p: p.volume()), added.sum() * VOXEL ** 3
+
+
 def cylinders(points, r, h, z=0.0):
     return sum((manifold3d.Manifold.cylinder(h, r, r, RES).translate([x, y, z])
                 for x, y in points), manifold3d.Manifold())
@@ -273,22 +299,34 @@ def make(name):
     if solid.status() != manifold3d.Error.NoError:
         raise SystemExit(f"{name}: not a valid manifold ({solid.status()})")
 
+    # Each candidate cut is tied down and filled under its overhangs before the magnets
+    # are placed, since the fill gives the back more solid plastic to put them in.
     # Prefer two or more magnets (one alone lets the tree spin on the fridge), then
     # the larger magnet, then the cut nearest the middle.
-    tried = [(magnet, back) for magnet in MAGNETS for back in CUT_BACK]
+    cuts = {}
+
+    def prepared(back):                 # keeps only the latest cut, to save memory
+        if back not in cuts:
+            cuts.clear()
+            tree, lay = half(solid, back)
+            tree, twigs = tie_down(tree)
+            tree, filled = support_fill(tree)
+            cuts[back] = tree, lay, twigs, filled
+        return cuts[back]
+
     best = None
-    for magnet, back in tried:
-        tree, lay = half(solid, back)
+    for magnet, back in [(magnet, back) for magnet in MAGNETS for back in CUT_BACK]:
+        tree, lay, twigs, filled = prepared(back)
         pockets = place_pockets(tree, magnet)
         if len(pockets) >= 2:
-            best = magnet, back, tree, lay, pockets
+            best = magnet, back, pockets
             break
         if pockets and best is None:
-            best = magnet, back, tree, lay, pockets
+            best = magnet, back, pockets
     if best is None:
         raise SystemExit(f"{name}: no room on the back for any of the magnets")
-    magnet, back, tree, lay, pockets = best
-    tree, twigs = tie_down(tree)
+    magnet, back, pockets = best
+    tree, lay, twigs, filled = prepared(back)
     r, depth = pocket_size(magnet)
     tree -= cylinders(pockets, r, depth + 1, -1)
     tree = max(tree.decompose(), key=lambda p: p.volume())   # slivers the pockets cut off
@@ -312,7 +350,7 @@ def make(name):
     w, h, d = out.extents
     row = (f"| `stl/{name}-half.stl` + `-lids.stl` | {w:.0f} × {h:.0f} | {d:.0f} mm "
            f"| {len(pockets)} × {magnet[0]:g}×{magnet[1]:g} mm | {back:g} mm "
-           f"| {tree.volume() / 1000:.1f} cm³ | {len(twigs)} |")
+           f"| {tree.volume() / 1000:.1f} cm³ | {len(twigs)} | {filled / 1000:.1f} cm³ |")
     return dict(name=name, mesh=out, rgb=rgb, row=row)
 
 
