@@ -1,9 +1,9 @@
-"""A copy of the bar the holder slides along: 10 x 10 mm square, 500 mm long,
+"""A copy of the bar the holder slides along: 10 x 10 mm square, 540 mm long,
 with the real bar's cut-down tip at one end and a millimetre scale.
 
     python ipad_holder/make_post.py
 
-500 mm is longer than the bed, so the bar is printed as two 250 mm halves
+540 mm is longer than the bed, so the bar is printed as two 270 mm halves
 that butt end to end on an M8 threaded rod run down the middle (see "steel
 core" below), which stiffens them and holds them together.
 
@@ -15,14 +15,14 @@ full bar is 14.1 mm corner to corner). A round dimple and a groove are cut
 into the cut face. The cut corner is the top back one as printed, so the
 cut face looks up at 45 degrees and needs no supports.
 
-The scale runs 0 to 50 cm from the tip along the bed face, as a black inlay
+The scale runs 0 to 54 cm from the tip along the bed face, as a black inlay
 (the first 0.4 mm, in its own part and filament), mirrored so it reads from
 below: a tick every mm, longer every 5 mm, longest every cm, and each cm
 numbered. The other faces are plain.
 
 Writes ``test_post.3mf`` (both halves, with the scale) and
 ``test_post_male.stl`` / ``test_post_female.stl`` (one colour, no scale).
-Print both as they lie, scale on the bed: no supports. A half is 250 mm,
+Print both as they lie, scale on the bed: no supports. A half is 270 mm,
 longer than a P1S's 256 mm bed, so both lie along the bed's diagonal
 (362 mm), side by side and centred; the STLs are turned the same way.
 """
@@ -42,7 +42,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 from phonecase.threemf import Part, parts_to_3mf               # noqa: E402
 
 POST_SIDE = 10.0                # the real post's section, by calipers
-POST_LEN = 500.0                # joined length
+POST_LEN = 540.0                # joined length
 
 # --- steel core --------------------------------------------------------------
 # An M8 threaded rod runs down the middle of both halves to stiffen them. The
@@ -54,7 +54,7 @@ POST_LEN = 500.0                # joined length
 # starts a whole number of pitches from the tip), so when the halves butt
 # their squares line up. The bore stops CORE_START mm from the tip, short of
 # the cut corner, which would break into it; cut the rod to POST_LEN -
-# CORE_START (470 mm), or a millimetre or two under.
+# CORE_START (510 mm), or a millimetre or two under.
 CORE_D = 8.0
 CORE_PITCH = 1.25
 CORE_BORE = 8.3                 # plain bore: 0.85 mm of wall at the flats
@@ -264,7 +264,7 @@ def main():
              Part("Female half", 0, BODY_RGB, f_body),
              Part("Female half scale", 1, MARK_RGB, f_ink)]
     with open(os.path.join(HERE, "test_post.3mf"), "wb") as f:
-        f.write(parts_to_3mf(parts, origin=(0, 0), name="10 mm test post, 500 mm",
+        f.write(parts_to_3mf(parts, origin=(0, 0), name="10 mm test post, 540 mm",
                              slicer_config=True))
     for name, solid in (("male", male), ("female", female)):
         m = solid.to_mesh()
