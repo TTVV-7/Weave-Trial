@@ -43,6 +43,8 @@ FACES = 400_000        # decimate the 2M-face scans to this
 RES = 64               # pocket circle smoothness
 MIN_NECK = 1.4        # anything joined to the tree through less than this is weak
 TWIG_R = 0.9          # radius of the twigs that tie weak or loose pieces back to the tree
+RELIEF = {"pacific-madrone": 0.55}   # trees printed as a solid relief, squashed to this
+                                     # fraction of their depth: nothing overhangs at all
 VOXEL = 0.2           # grid used to measure thickness
 TOOLHEADS = 4          # filaments per print (Snapmaker U1)
 SMOOTHING = 3          # passes of majority vote, so lone triangles don't cost a tool change
@@ -253,19 +255,20 @@ def tie_down(solid):
     raise SystemExit(f"still {len(joins)} weak pieces after tying down")
 
 
-def support_fill(solid):
+def support_fill(solid, straight_down=False):
     """Fill under every overhang with a slope no steeper than 45 degrees, down to the back.
     The half prints flat on its back, so this is everything a slicer would otherwise hold
     up with supports. It sits under parts of the tree, so it can't be seen from the front.
     Working top down on the voxel grid, each layer must cover the layer above shrunk by
-    one voxel (0.2 mm per 0.2 mm layer: 45 degrees along x and y, gentler on diagonals)."""
+    one voxel (0.2 mm per 0.2 mm layer: 45 degrees along x and y, gentler on diagonals).
+    straight_down fills vertically instead, making a solid relief with no overhang at all."""
     from scipy import ndimage
     from skimage.measure import marching_cubes
     grid, origin = voxels(solid)
     need = grid.copy()
     cross = ndimage.generate_binary_structure(2, 1)
     for k in range(len(need) - 2, -1, -1):
-        need[k] |= ndimage.binary_erosion(need[k + 1], cross)
+        need[k] |= need[k + 1] if straight_down else ndimage.binary_erosion(need[k + 1], cross)
     added = need & ~grid
     if added.sum() * VOXEL ** 3 < 1.0:
         return solid, 0.0
@@ -309,8 +312,15 @@ def make(name):
         if back not in cuts:
             cuts.clear()
             tree, lay = half(solid, back)
-            tree, twigs = tie_down(tree)
-            tree, filled = support_fill(tree)
+            if name in RELIEF:                # squash, fill straight down, then tie down
+                depth = RELIEF[name]
+                tree = tree.scale([1, 1, depth])
+                lay = np.diag([1, 1, depth, 1]) @ lay
+                tree, filled = support_fill(tree, straight_down=True)
+                tree, twigs = tie_down(tree)
+            else:
+                tree, twigs = tie_down(tree)
+                tree, filled = support_fill(tree)
             cuts[back] = tree, lay, twigs, filled
         return cuts[back]
 

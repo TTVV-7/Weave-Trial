@@ -15,7 +15,7 @@ plain single-colour STL.
 | `stl/western-red-cedar-half.stl` + `-lids.stl` | 60 × 75 | 24 mm | 3 × 6×3 mm | 0 mm | 11.3 cm³ | 1132 | 0.3 cm³ |
 | `stl/sitka-spruce-half.stl` + `-lids.stl` | 27 × 75 | 14 mm | 3 × 5×2 mm | 1 mm | 4.7 cm³ | 129 | 0.1 cm³ |
 | `stl/western-hemlock-half.stl` + `-lids.stl` | 46 × 75 | 20 mm | 1 × 6×3 mm | 2 mm | 8.1 cm³ | 10 | 0.5 cm³ |
-| `stl/pacific-madrone-half.stl` + `-lids.stl` | 65 × 75 | 23 mm | 2 × 6×3 mm | 2 mm | 11.0 cm³ | 85 | 0.5 cm³ |
+| `stl/pacific-madrone-half.stl` + `-lids.stl` | 65 × 75 | 13 mm | 2 × 6×3 mm | 3 mm | 12.1 cm³ | 37 | 6.3 cm³ |
 | `stl/bigleaf-maple-half.stl` + `-lids.stl` | 69 × 73 | 23 mm | 3 × 6×3 mm | 0 mm | 22.1 cm³ | 142 | 0.9 cm³ |
 
 **Magnets to buy:** 14 × 6×3 mm and 3 × 5×2 mm neodymium discs (the spruce is too slim
@@ -99,6 +99,12 @@ always underneath part of the tree, so the front looks exactly the same; you'd o
 looking at the magnet edge-on from beside the fridge. It costs 0–0.9 cm³ of plastic per tree.
 It also makes each tree sturdier.
 
+**The madrone is a solid relief.** Its berries and leaves are too fine to free from supports,
+and even the 45° fill left them hanging over very little. So it is squashed to 55% of its depth
+(13 mm instead of 23 mm) and filled straight down under everything (`RELIEF` in
+`make_magnets.py`): nothing on it overhangs at all. From the front it looks the same; from
+the side the canopy has flat walls instead of open space underneath.
+
 What's left facing downwards is surface ripple, nothing bigger than 1.6 mm², which prints fine
 in mid-air. The flat roofs over the magnet pockets bridge a 5–6 mm gap, which any printer does.
 
@@ -118,7 +124,7 @@ Where the cut went through gaps between branches the back is open; only the soli
 touch the fridge, which is enough.
 
 The cut goes through the middle of each tree's base. For the spruce, hemlock and madrone it
-was moved 1–2 mm towards the back to leave enough plastic in front of the magnets.
+was moved 1–3 mm towards the back to leave enough plastic in front of the magnets.
 
 ## Printing
 
