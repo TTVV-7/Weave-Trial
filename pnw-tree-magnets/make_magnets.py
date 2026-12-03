@@ -35,7 +35,7 @@ LID_CLEARANCE = 0.15   # taken off the lid diameter so it drops in
 DEPTH_EXTRA = 0.2      # room for glue between magnet and lid
 MIN_WALL = 1.2         # plastic required around each pocket
 CEILING = 1.2          # solid plastic required in front of each pocket
-MAX_MAGNETS = 3
+MAX_MAGNETS = 1        # one magnet holds a tree this size
 CUT_BACK = [0.0, 1.0, 2.0, 3.0, 4.0]  # how far behind the middle the cut may move to
                                      # leave more plastic in front of the magnets
 MIN_SPACING = 10.0     # centre to centre, so the magnets spread the load
@@ -46,6 +46,10 @@ TWIG_R = 0.9          # radius of the twigs that tie weak or loose pieces back t
 RELIEF = {"pacific-madrone": 0.55}   # trees printed as a solid relief, squashed to this
                                      # fraction of their depth: nothing overhangs at all
 VOXEL = 0.2           # grid used to measure thickness
+NAME_DEPTH = 0.6       # the tree's name is pressed this deep into the flat back
+NAME_ROOF = 1.0        # solid plastic left over the lettering
+NAME_MARGIN = 1.0      # clear plastic around the name
+NAME_SIZES = [6.0, 5.5, 5.0, 4.5, 4.0, 3.5]   # font sizes tried, largest first (capitals ~0.73 of this)
 TOOLHEADS = 4          # filaments per print (Snapmaker U1)
 SMOOTHING = 3          # passes of majority vote, so lone triangles don't cost a tool change
 NEIGHBOURS = 32        # texture samples averaged for each triangle
@@ -163,14 +167,21 @@ def pocket_size(magnet):
     return (d + CLEARANCE) / 2, LID + t + DEPTH_EXTRA
 
 
-def place_pockets(solid, magnet):
-    """Up to MAX_MAGNETS pocket centres on the back face. The first sits nearest
-    the middle of the back (for balance), the rest as far from the others as
-    possible but at least MIN_SPACING apart."""
+def pocket_region(solid, magnet):
+    """Where a pocket centre may go: enough plastic round and in front of the magnet."""
     r, depth = pocket_size(magnet)
     sides = _common(solid, np.linspace(0.05, depth, 5))
     cover = _common(solid, np.linspace(depth, depth + CEILING, 3))
-    ok = sides.buffer(-(r + MIN_WALL)).intersection(cover.buffer(-r))
+    return sides.buffer(-(r + MIN_WALL)).intersection(cover.buffer(-r))
+
+
+def place_pockets(solid, magnet, keep_out=None):
+    """Up to MAX_MAGNETS pocket centres on the back face. The first sits nearest
+    the tree's centre of mass, so it hangs balanced, the rest as far from the others as
+    possible but at least MIN_SPACING apart."""
+    ok = pocket_region(solid, magnet)
+    if keep_out is not None:
+        ok = ok.difference(keep_out)
     if ok.is_empty:
         return []
     xs, ys = np.meshgrid(*(np.arange(lo, hi, 0.25) for lo, hi in
@@ -179,7 +190,7 @@ def place_pockets(solid, magnet):
     pts = pts[contains_xy(ok, pts[:, 0], pts[:, 1])]
     if len(pts) == 0:
         return []
-    middle = np.array(section(solid, 0.05).centroid.coords[0])
+    middle = trimesh.Trimesh(**_arrays(solid)).center_mass[:2]
     chosen = [pts[np.argmin(np.hypot(*(pts - middle).T))]]
     while len(chosen) < MAX_MAGNETS:
         gap = np.min([np.hypot(*(pts - c).T) for c in chosen], axis=0)
@@ -282,6 +293,76 @@ def support_fill(solid, straight_down=False):
     return max(solid.decompose(), key=lambda p: p.volume()), added.sum() * VOXEL ** 3
 
 
+def name_layouts(text, size):
+    """Ways to set the name: one line, then two lines, each flat and then turned to read
+    up the trunk. Each is a list of outline rings, centred on the origin, reading
+    normally as seen from behind the magnet."""
+    from matplotlib.textpath import TextPath
+    from matplotlib.font_manager import FontProperties
+    font = FontProperties(family="DejaVu Sans", weight="bold")
+    splits = [[text]] + ([text.rsplit(" ", 1)] if " " in text else [])
+    for turn in (0, 90):
+        for lines in splits:
+            rings = []
+            for i, line in enumerate(lines):
+                p = TextPath((0, 0), line, size=size, prop=font)
+                rings += [r - [p.get_extents().width / 2, i * size * 1.15] for r in p.to_polygons()]
+            pts = np.vstack(rings)
+            mid = (pts.min(0) + pts.max(0)) / 2
+            rot = np.array([[0, -1], [1, 0]]) if turn else np.eye(2)
+            yield [(r - mid) @ rot.T for r in rings]
+
+
+def place_name(solid, text, spots, keep):
+    """Press the tree's name into the flat back (or, if it won't fit, just its last word,
+    "Hemlock"), in the largest size that fits on solid
+    plastic, as low as it can go, while leaving a place for the magnet: `spots` is where
+    a pocket centre may go and `keep` how far it must stay from the lettering. Returns
+    the solid, the size used and the area the magnet must keep out of."""
+    from shapely import box
+    from shapely.prepared import prep
+    region = _common(solid, np.linspace(0.05, NAME_DEPTH + NAME_ROOF, 4)).buffer(-NAME_MARGIN)
+    if region.is_empty:
+        return solid, None, None
+    from shapely.affinity import scale as flip
+    behind = flip(region, -1, 1, origin=(0, 0))        # the back as seen from behind
+    seen = prep(behind)
+    x0, y0, x1, y1 = behind.bounds
+    xc = behind.centroid.x
+    for words, size in [(w, z) for w in dict.fromkeys([text, text.split()[-1]]) for z in NAME_SIZES]:
+        for rings in name_layouts(words, size):       # full name first, then just the last word
+            pts = np.vstack(rings)
+            (lx, ly), (hx, hy) = pts.min(0), pts.max(0)
+            best = None
+            for y in np.arange(y0 - ly, y1 - hy, 0.5):           # lowest spot first
+                for x in sorted(np.arange(x0 - lx, x1 - hx, 0.5), key=lambda x: abs(x - xc)):
+                    b = box(x + lx, y + ly, x + hx, y + hy)
+                    if seen.contains(b) and not spots.difference(    # room left for the magnet
+                            flip(b, -1, 1, origin=(0, 0)).buffer(keep)).buffer(-0.25).is_empty:
+                        best = x, y
+                        break
+                if best:
+                    break
+            if best:
+                rings = [(r + best) * [-1, 1] for r in rings]     # back to the model's x
+                cut = manifold3d.CrossSection(rings, manifold3d.FillRule.EvenOdd)
+                b = flip(box(best[0] + lx, best[1] + ly, best[0] + hx, best[1] + hy), -1, 1, origin=(0, 0))
+                return solid - cut.extrude(NAME_DEPTH + 1).translate([0, 0, -1]), size, b.buffer(keep)
+    return solid, None, None
+
+
+def name_under_base(solid, text):
+    """Press the name into the flat underside of the base instead, reading from below with
+    the tops of the letters towards the front. Returns the solid and the size used."""
+    from shapely.geometry import box
+    turn = np.array([[-1, 0, 0, 0], [0, 0, 1, 0], [0, 1, 0, 0], [0, 0, 0, 1]], float)  # y up -> z up
+    turn[2, 3] = -solid.bounding_box()[1]                                             # base on z=0
+    named, size, _ = place_name(solid.transform(turn[:3]), text, box(-1e3, -1e3, 1e3, 1e3), 0)
+    if size is None:
+        return solid, None
+    return named.transform(np.linalg.inv(turn)[:3]), size
+
+
 def cylinders(points, r, h, z=0.0):
     return sum((manifold3d.Manifold.cylinder(h, r, r, RES).translate([x, y, z])
                 for x, y in points), manifold3d.Manifold())
@@ -304,8 +385,7 @@ def make(name):
 
     # Each candidate cut is tied down and filled under its overhangs before the magnets
     # are placed, since the fill gives the back more solid plastic to put them in.
-    # Prefer two or more magnets (one alone lets the tree spin on the fridge), then
-    # the larger magnet, then the cut nearest the middle.
+    # Prefer the full MAX_MAGNETS, then the larger magnet, then the cut nearest the middle.
     cuts = {}
 
     def prepared(back):                 # keeps only the latest cut, to save memory
@@ -328,7 +408,7 @@ def make(name):
     for magnet, back in [(magnet, back) for magnet in MAGNETS for back in CUT_BACK]:
         tree, lay, twigs, filled = prepared(back)
         pockets = place_pockets(tree, magnet)
-        if len(pockets) >= 2:
+        if len(pockets) >= MAX_MAGNETS:
             best = magnet, back, pockets
             break
         if pockets and best is None:
@@ -338,6 +418,16 @@ def make(name):
     magnet, back, pockets = best
     tree, lay, twigs, filled = prepared(back)
     r, depth = pocket_size(magnet)
+    # The name goes on first, then the magnet as near the centre of mass as it can
+    # go without touching the lettering.
+    tree, name_size, name_area = place_name(tree, name.replace("-", " ").title(),
+                                            pocket_region(tree, magnet), r + MIN_WALL)
+    name_on = "back"
+    if name_area is not None:
+        pockets = place_pockets(tree, magnet, keep_out=name_area)
+    else:                                     # no room on the back: under the base
+        tree, name_size = name_under_base(tree, name.replace("-", " ").title())
+        name_on = "under base"
     tree -= cylinders(pockets, r, depth + 1, -1)
     tree = max(tree.decompose(), key=lambda p: p.volume())   # slivers the pockets cut off
 
@@ -360,7 +450,8 @@ def make(name):
     w, h, d = out.extents
     row = (f"| `stl/{name}-half.stl` + `-lids.stl` | {w:.0f} × {h:.0f} | {d:.0f} mm "
            f"| {len(pockets)} × {magnet[0]:g}×{magnet[1]:g} mm | {back:g} mm "
-           f"| {tree.volume() / 1000:.1f} cm³ | {len(twigs)} | {filled / 1000:.1f} cm³ |")
+           f"| {tree.volume() / 1000:.1f} cm³ | {len(twigs)} | {filled / 1000:.1f} cm³ "
+           f"| {f'{name_on}, {0.73 * name_size:.1f} mm' if name_size else 'no room'} |")
     return dict(name=name, mesh=out, rgb=rgb, row=row)
 
 

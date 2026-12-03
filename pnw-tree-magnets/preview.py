@@ -1,7 +1,9 @@
 """Render magnet-preview.png from the painted 3MFs: each half-tree from the front in
-its filament colours, its filaments, and its flat back with the magnet pockets."""
+its filament colours, its filaments, and its flat back with the name and magnet pocket."""
 import re, zipfile
-import numpy as np, trimesh, manifold3d, matplotlib
+import numpy as np, trimesh, matplotlib
+from shapely.geometry import Polygon as ShapelyPolygon
+from shapely.ops import unary_union
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.collections import PolyCollection
@@ -34,11 +36,15 @@ for i, n in enumerate(mm.TREES):
     for j, c in enumerate(colours):    # filament swatches under the tree
         ax[0, i].add_patch(Rectangle((mesh.bounds[0][0] + j * 9, -12), 8, 6, fc=c, ec="k", lw=0.5))
         ax[0, i].text(mesh.bounds[0][0] + j * 9 + 4, -14, f"T{j + 1}", ha="center", va="top", fontsize=7)
-    solid = manifold3d.Manifold(manifold3d.Mesh(vert_properties=v.astype(np.float32),
-                                                tri_verts=f.astype(np.uint32)))
-    for r in solid.slice(0.3).to_polygons():   # back, mirrored as seen from behind
-        ax[1, i].add_patch(Polygon(np.c_[-r[:, 0], r[:, 1]], closed=True, fc="#dddddd", ec="k", lw=0.8))
-    ax[1, i].set_title("back: magnet pockets", fontsize=9)
+    # The flat back: the triangles lying on it, mirrored as seen from behind. The name and
+    # magnet pockets are recessed into it, so they show as gaps.
+    flat = (mesh.triangles[:, :, 2].max(1) < 0.01) & (mesh.face_normals[:, 2] < -0.99)
+    back = unary_union([ShapelyPolygon(t[:, :2] * [-1, 1]).buffer(1e-4) for t in mesh.triangles[flat]])
+    for g in getattr(back, "geoms", [back]):
+        ax[1, i].add_patch(Polygon(np.asarray(g.exterior.coords), closed=True, fc="#dddddd", ec="k", lw=0.6))
+        for h in g.interiors:
+            ax[1, i].add_patch(Polygon(np.asarray(h.coords), closed=True, fc="white", ec="k", lw=0.6))
+    ax[1, i].set_title("back: name and magnet pocket", fontsize=9)
     for a in ax[:, i]:
         a.autoscale(); a.set_aspect("equal"); a.axis("off")
 fig.tight_layout()
